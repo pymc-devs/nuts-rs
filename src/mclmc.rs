@@ -529,6 +529,7 @@ where
             draw: self.draw_count,
             chain: self.chain,
             diverging: info.diverging,
+            divergence_kind: info.divergence_info.as_ref().map(|info| info.kind()),
             tuning: true,
             step_size: self.hamiltonian.step_size(),
             num_steps: info.num_steps,

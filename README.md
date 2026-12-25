@@ -89,6 +89,21 @@ fn main() {
 
 Users should usually implement the `Model` trait for more control, parallel sampling and proper trace storage. See the examples for details.
 
+### Continuing a diagonal NUTS chain from disk
+
+For a plain diagonal NUTS chain, call `chain.checkpoint()?` after a successful
+draw at the end of warmup or during sampling. Serialize the returned
+`DiagNutsCheckpoint` with Serde. To continue, deserialize it and call
+`checkpoint.restore(math)?` with the same posterior and math backend, then
+draw from the returned chain. This restores the next draw index, the step
+size and diagonal geometry, and the random stream. Save any model-owned
+state and the trace separately. A checkpoint contains cached target
+evaluations and RNG state.
+
+Per-draw `Progress::divergence_kind` distinguishes a recoverable log-density
+failure from an energy error. Stored sample statistics include the same
+classification in `divergence_kind`.
+
 ## Implementation details
 
 This crate mostly follows the implementation of NUTS in [Stan](https://mc-stan.org) and

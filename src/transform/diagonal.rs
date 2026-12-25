@@ -3,6 +3,7 @@
 use std::fmt::Debug;
 
 use nuts_derive::Storable;
+use serde::{Deserialize, Serialize};
 
 use crate::{math::Math, sampler_stats::SamplerStats, transform::Transformation};
 
@@ -14,6 +15,54 @@ pub struct DiagMassMatrix<M: Math> {
     store_mass_matrix: bool,
     /// Monotonically increasing id; bumped whenever the matrix changes.
     id: i64,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct DiagMassMatrixCheckpoint {
+    mean: Box<[f64]>,
+    inv_stds: Box<[f64]>,
+    stds: Box<[f64]>,
+    logdet: f64,
+    id: i64,
+}
+
+impl DiagMassMatrixCheckpoint {
+    pub(crate) fn validate(&self, dim: usize) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.logdet.is_finite()
+                && self.mean.len() == dim
+                && self.mean.iter().all(|x| x.is_finite())
+                && self.stds.len() == dim
+                && self.inv_stds.len() == dim
+                && self
+                    .stds
+                    .iter()
+                    .chain(&self.inv_stds)
+                    .all(|&x| x.is_finite() && x > 0.0),
+            "invalid checkpoint diagonal transformation for a {dim}-dimensional model"
+        );
+        Ok(())
+    }
+}
+
+impl<M: Math> DiagMassMatrix<M> {
+    pub(crate) fn checkpoint(&self, math: &mut M) -> DiagMassMatrixCheckpoint {
+        DiagMassMatrixCheckpoint {
+            mean: math.box_array(&self.mean),
+            inv_stds: math.box_array(&self.inv_stds),
+            stds: math.box_array(&self.stds),
+            logdet: self.logdet,
+            id: self.id,
+        }
+    }
+
+    pub(crate) fn restore(&mut self, math: &mut M, checkpoint: &DiagMassMatrixCheckpoint) {
+        math.read_from_slice(&mut self.mean, &checkpoint.mean);
+        math.read_from_slice(&mut self.inv_stds, &checkpoint.inv_stds);
+        math.read_from_slice(&mut self.stds, &checkpoint.stds);
+        self.logdet = checkpoint.logdet;
+        self.id = checkpoint.id;
+    }
 }
 
 impl<M: Math> Debug for DiagMassMatrix<M> {

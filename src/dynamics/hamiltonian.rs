@@ -36,12 +36,49 @@ pub struct DivergenceInfo {
     pub logp_function_error: Option<Arc<dyn std::error::Error + Send + Sync>>,
 }
 
+/// What stopped the integration trajectory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DivergenceKind {
+    /// The log-density callback returned a recoverable error.
+    RecoverableLogpError,
+    /// The energy error exceeded the configured threshold or was NaN.
+    EnergyError,
+    /// The trajectory stopped for another reason, such as irreversibility.
+    Other,
+}
+
+impl DivergenceKind {
+    /// The label used in stored sample statistics.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::RecoverableLogpError => "recoverable_logp_error",
+            Self::EnergyError => "energy_error",
+            Self::Other => "other",
+        }
+    }
+}
+
+impl DivergenceInfo {
+    pub fn kind(&self) -> DivergenceKind {
+        if self.logp_function_error.is_some() {
+            DivergenceKind::RecoverableLogpError
+        } else if self.energy_error.is_some() {
+            DivergenceKind::EnergyError
+        } else {
+            DivergenceKind::Other
+        }
+    }
+}
+
 /// Per-draw divergence statistics, suitable for storage.
 #[derive(Debug, Storable)]
 pub struct DivergenceStats {
     pub diverging: bool,
     #[storable(event = "divergence")]
     pub divergence_draw: Option<u64>,
+    #[storable(event = "divergence")]
+    pub divergence_kind: Option<String>,
     #[storable(event = "divergence")]
     pub divergence_message: Option<String>,
     #[storable(event = "divergence", dims("unconstrained_parameter"))]
@@ -72,6 +109,7 @@ impl From<(Option<&DivergenceInfo>, DivergenceStatsOptions, u64)> for Divergence
         DivergenceStats {
             diverging: info.is_some(),
             divergence_draw: info.map(|_| draw),
+            divergence_kind: info.map(|d| d.kind().as_str().to_owned()),
             divergence_start_idx_in_trajectory: info.map(|v| v.start_idx_in_trajectory).flatten(),
             divergence_start: if options.store_divergences {
                 info.and_then(|d| d.start_location.as_ref().map(|v| v.as_ref().to_vec()))

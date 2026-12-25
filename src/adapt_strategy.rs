@@ -150,6 +150,16 @@ impl<S: Debug + Default> DynamicsOptions for EuclideanAdaptOptions<S> {
 }
 
 impl<M: Math, A: MassMatrixAdaptStrategy<M>> GlobalStrategy<M, A> {
+    pub(crate) fn frozen_options(&self) -> EuclideanAdaptOptions<A::Options> {
+        EuclideanAdaptOptions {
+            step_size_settings: self.step_size.frozen_settings(),
+            mass_matrix_options: self.options.mass_matrix_options,
+            trajectory_kind: self.options.trajectory_kind,
+            gradient_clipping: self.options.gradient_clipping,
+            ..Default::default()
+        }
+    }
+
     /// Adaptation in the early and main phases.
     #[allow(clippy::too_many_arguments)]
     fn adapt_mass_matrix<R: Rng + ?Sized>(
