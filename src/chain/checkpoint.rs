@@ -17,6 +17,9 @@ const CHECKPOINT_VERSION: u32 = 1;
 /// sampler build. The caller is responsible for identifying the model and
 /// persisting any model-owned state. A checkpoint contains the sampler RNG
 /// state and cached model evaluations, so treat it like the associated trace.
+///
+/// See the [checkpoint guide](crate#checkpointing-a-diagonal-nuts-chain) for
+/// a file round trip and the requirements for exact continuation.
 #[derive(Serialize, Deserialize)]
 pub struct DiagNutsCheckpoint {
     version: u32,

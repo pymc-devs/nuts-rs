@@ -98,6 +98,8 @@
 //! [PyMC](https://docs.pymc.io/en/v3/), only tuning of mass matrix and step size differs
 //! somewhat.
 
+#![doc = include_str!("../docs/diagonal-nuts.md")]
+
 mod adapt_strategy;
 mod chain;
 mod dynamics;
