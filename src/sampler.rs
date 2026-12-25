@@ -186,6 +186,8 @@ pub struct Progress {
     pub draw: u64,
     pub chain: u64,
     pub diverging: bool,
+    /// The reason for a divergent draw, including recoverable callback errors.
+    pub divergence_kind: Option<crate::DivergenceKind>,
     pub tuning: bool,
     pub step_size: f64,
     pub num_steps: u64,
@@ -830,7 +832,8 @@ impl Default for FlowNutsSettings {
     }
 }
 
-type DiagNutsChain<M> = NutsChain<M, ChaCha8Rng, GlobalStrategy<M, DiagAdaptStrategy<M>>>;
+/// A NUTS chain using a diagonal affine transformation.
+pub type DiagNutsChain<M> = NutsChain<M, ChaCha8Rng, GlobalStrategy<M, DiagAdaptStrategy<M>>>;
 type LowRankNutsChain<M> = NutsChain<M, ChaCha8Rng, GlobalStrategy<M, LowRankMassMatrixStrategy>>;
 
 fn nuts_options(
@@ -945,15 +948,13 @@ impl Settings for LowRankNutsSettings {
     }
 }
 
-impl Settings for DiagNutsSettings {
-    type Chain<M: Math> = DiagNutsChain<M>;
-
-    fn new_chain<M: Math, R: Rng + ?Sized>(
+impl DiagNutsSettings {
+    pub(crate) fn new_chain_with_rng<M: Math>(
         &self,
         chain: u64,
         mut math: M,
-        mut rng: &mut R,
-    ) -> Result<Self::Chain<M>> {
+        rng: impl FnOnce() -> ChaCha8Rng,
+    ) -> Result<DiagNutsChain<M>> {
         self.validate()?;
         check_microcanonical_dim(self.adapt_options.uses_microcanonical(), math.dim())?;
 
@@ -972,17 +973,30 @@ impl Settings for DiagNutsSettings {
 
         let options = nuts_options(self);
 
-        let rng = ChaCha8Rng::try_from_rng(&mut rng).expect("Could not seed rng");
-
         Ok(NutsChain::new(
             math,
             potential,
             strategy,
             options,
-            rng,
+            rng(),
             chain,
             self.stats_options(),
         ))
+    }
+}
+
+impl Settings for DiagNutsSettings {
+    type Chain<M: Math> = DiagNutsChain<M>;
+
+    fn new_chain<M: Math, R: Rng + ?Sized>(
+        &self,
+        chain: u64,
+        math: M,
+        rng: &mut R,
+    ) -> Result<Self::Chain<M>> {
+        self.new_chain_with_rng(chain, math, || {
+            ChaCha8Rng::try_from_rng(rng).expect("Could not seed rng")
+        })
     }
 
     fn validate(&self) -> Result<()> {

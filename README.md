@@ -89,6 +89,12 @@ fn main() {
 
 Users should usually implement the `Model` trait for more control, parallel sampling and proper trace storage. See the examples for details.
 
+### Continuing a diagonal NUTS chain from disk
+
+The guide covers saving and restoring a checkpoint with Serde, requirements
+for exact continuation, and interpreting the stored divergence labels.
+[Diagonal NUTS guide](docs/diagonal-nuts.md)
+
 ## Implementation details
 
 This crate mostly follows the implementation of NUTS in [Stan](https://mc-stan.org) and

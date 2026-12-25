@@ -1,5 +1,8 @@
 //! Drive a single sampling chain by wiring together the Hamiltonian, adaptation, and per-draw bookkeeping.
 
+mod checkpoint;
+pub use checkpoint::DiagNutsCheckpoint;
+
 use std::{
     cell::{Ref, RefCell},
     fmt::Debug,
@@ -64,6 +67,7 @@ where
     chain: u64,
     /// Index of the next draw.
     draw_count: u64,
+    at_draw_boundary: bool,
     strategy: A,
     math: RefCell<M>,
     stats_options: StatOptions<M, A>,
@@ -95,6 +99,7 @@ where
             last_draw: None,
             chain,
             draw_count: 0,
+            at_draw_boundary: false,
             strategy,
             math: math.into(),
             stats_options,
@@ -156,6 +161,7 @@ where
         }
         let mut math_ = self.math.borrow_mut();
         let math = math_.deref_mut();
+        self.at_draw_boundary = false;
         self.strategy.init(
             math,
             &mut self.options,
@@ -168,6 +174,7 @@ where
     }
 
     fn draw(&mut self) -> Result<(Box<[f64]>, Progress)> {
+        self.at_draw_boundary = false;
         let mut math_ = self.math.borrow_mut();
         let math = math_.deref_mut();
         let (state, info) = draw(
@@ -194,6 +201,7 @@ where
             draw: self.draw_count,
             chain: self.chain,
             diverging: info.divergence_info.is_some(),
+            divergence_kind: info.divergence_info.as_ref().map(|info| info.kind()),
             tuning: self.strategy.is_tuning(),
             step_size: self.hamiltonian.step_size(),
             num_steps: self.strategy.last_num_steps(),
@@ -208,6 +216,7 @@ where
         self.draw_count += 1;
 
         self.state = state;
+        self.at_draw_boundary = true;
         Ok((position, progress))
     }
 
@@ -222,7 +231,9 @@ where
         self.stats_options.hamiltonian = self
             .hamiltonian
             .update_stats_options(&mut *math, self.stats_options.hamiltonian);
+        self.at_draw_boundary = false;
         let expanded = math.expand_vector(&mut self.rng, self.state.point().position())?;
+        self.at_draw_boundary = true;
 
         Ok((position, expanded, stats, progress))
     }

@@ -286,7 +286,19 @@ impl Strategy {
         hamiltonian: &mut impl Hamiltonian<M>,
         use_best_guess: bool,
     ) {
-        let step_size = match self.adaptation {
+        let step_size = self.step_size(use_best_guess);
+
+        if let Some(jitter) = self.options.jitter {
+            let jitter =
+                rng.sample(Uniform::new(1.0 - jitter, 1.0 + jitter).expect("Invalid jitter"));
+            *hamiltonian.step_size_mut() = step_size * jitter;
+        } else {
+            *hamiltonian.step_size_mut() = step_size;
+        }
+    }
+
+    fn step_size(&self, use_best_guess: bool) -> f64 {
+        match self.adaptation {
             None => {
                 if let StepSizeAdaptMethod::Fixed(val) = self.options.adapt_options.method {
                     val
@@ -302,15 +314,19 @@ impl Strategy {
                 }
             }
             Some(Either::Right(ref adapt)) => adapt.current_step_size(),
-        };
+        }
+    }
 
-        if let Some(jitter) = self.options.jitter {
-            let jitter =
-                rng.sample(Uniform::new(1.0 - jitter, 1.0 + jitter).expect("Invalid jitter"));
-            let jittered_step_size = step_size * jitter;
-            *hamiltonian.step_size_mut() = jittered_step_size;
-        } else {
-            *hamiltonian.step_size_mut() = step_size;
+    pub(crate) fn frozen_settings(&self) -> StepSizeSettings {
+        let step_size = self.step_size(true);
+        StepSizeSettings {
+            initial_step: step_size,
+            jitter: self.options.jitter,
+            adapt_options: StepSizeAdaptOptions {
+                method: StepSizeAdaptMethod::Fixed(step_size),
+                ..Default::default()
+            },
+            ..Default::default()
         }
     }
 
@@ -339,17 +355,7 @@ impl<M: Math> SamplerStats<M> for Strategy {
 
     fn extract_stats(&self, _math: &mut M, _opt: Self::StatsOptions) -> Self::Stats {
         Stats {
-            step_size_bar: match self.adaptation {
-                None => {
-                    if let StepSizeAdaptMethod::Fixed(val) = self.options.adapt_options.method {
-                        val
-                    } else {
-                        panic!("Adaptation method must be Fixed if adaptation is None")
-                    }
-                }
-                Some(Either::Left(ref adapt)) => adapt.current_step_size_adapted(),
-                Some(Either::Right(ref adapt)) => adapt.current_step_size(),
-            },
+            step_size_bar: self.step_size(true),
             mean_tree_accept: self.last_mean_tree_accept,
             mean_tree_accept_sym: self.last_sym_mean_tree_accept,
             n_steps: self.last_n_steps,

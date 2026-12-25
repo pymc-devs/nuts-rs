@@ -98,6 +98,8 @@
 //! [PyMC](https://docs.pymc.io/en/v3/), only tuning of mass matrix and step size differs
 //! somewhat.
 
+#![doc = include_str!("../docs/diagonal-nuts.md")]
+
 mod adapt_strategy;
 mod chain;
 mod dynamics;
@@ -120,7 +122,8 @@ pub use rand;
 
 pub use adapt_strategy::EuclideanAdaptOptions;
 pub use chain::Chain;
-pub use dynamics::{DivergenceInfo, KineticEnergyKind};
+pub use chain::DiagNutsCheckpoint;
+pub use dynamics::{DivergenceInfo, DivergenceKind, KineticEnergyKind};
 pub use math::{CpuLogpFunc, CpuMath, CpuMathError, LogpError, Math};
 pub use mclmc::{MclmcChain, MclmcInfo, MclmcStats, MclmcTrajectoryKind};
 pub use model::{InitPositionError, Model};
@@ -130,10 +133,10 @@ pub use warmup::WarmupPhase;
 
 #[allow(deprecated)]
 pub use sampler::{
-    ChainProgress, DiagGradNutsSettings, DiagMclmcSettings, DiagNutsSettings, FlowMclmcSettings,
-    FlowNutsSettings, LowRankMclmcSettings, LowRankNutsSettings, MclmcSettings, NutsSettings,
-    Progress, ProgressCallback, Sampler, SamplerWaitResult, Settings, TransformedMclmcSettings,
-    TransformedNutsSettings, sample_sequentially,
+    ChainProgress, DiagGradNutsSettings, DiagMclmcSettings, DiagNutsChain, DiagNutsSettings,
+    FlowMclmcSettings, FlowNutsSettings, LowRankMclmcSettings, LowRankNutsSettings, MclmcSettings,
+    NutsSettings, Progress, ProgressCallback, Sampler, SamplerWaitResult, Settings,
+    TransformedMclmcSettings, TransformedNutsSettings, sample_sequentially,
 };
 pub use sampler_stats::SamplerStats;
 

@@ -79,6 +79,74 @@ pub struct TransformedPoint<M: Math> {
     pub(crate) step_size_factor: f64,
 }
 
+/// Values from a point that survive the start of a new NUTS trajectory.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct PointCheckpoint {
+    untransformed_position: Box<[f64]>,
+    untransformed_gradient: Box<[f64]>,
+    transformed_position: Box<[f64]>,
+    transformed_gradient: Box<[f64]>,
+    logp: f64,
+    logdet: f64,
+    transform_id: i64,
+    clip: Option<f64>,
+}
+
+impl PointCheckpoint {
+    pub(crate) fn validate(&self, dim: usize) -> anyhow::Result<()> {
+        for vector in [
+            &self.untransformed_position,
+            &self.untransformed_gradient,
+            &self.transformed_position,
+            &self.transformed_gradient,
+        ] {
+            anyhow::ensure!(
+                vector.len() == dim && vector.iter().all(|x| x.is_finite()),
+                "invalid checkpoint point for a {dim}-dimensional model"
+            );
+        }
+        anyhow::ensure!(
+            self.logp.is_finite()
+                && self.logdet.is_finite()
+                && self.clip.is_none_or(|clip| clip.is_finite() && clip > 0.0),
+            "invalid checkpoint log density or transformation"
+        );
+        Ok(())
+    }
+}
+
+impl<M: Math> TransformedPoint<M> {
+    pub(crate) fn checkpoint(&self, math: &mut M) -> PointCheckpoint {
+        PointCheckpoint {
+            untransformed_position: math.box_array(&self.untransformed_position),
+            untransformed_gradient: math.box_array(&self.untransformed_gradient),
+            transformed_position: math.box_array(&self.transformed_position),
+            transformed_gradient: math.box_array(&self.transformed_gradient),
+            logp: self.logp,
+            logdet: self.logdet,
+            transform_id: self.transform_id,
+            clip: self.clip,
+        }
+    }
+
+    pub(crate) fn restore(&mut self, math: &mut M, point: &PointCheckpoint) {
+        math.read_from_slice(
+            &mut self.untransformed_position,
+            &point.untransformed_position,
+        );
+        math.read_from_slice(
+            &mut self.untransformed_gradient,
+            &point.untransformed_gradient,
+        );
+        math.read_from_slice(&mut self.transformed_position, &point.transformed_position);
+        math.read_from_slice(&mut self.transformed_gradient, &point.transformed_gradient);
+        self.logp = point.logp;
+        self.logdet = point.logdet;
+        self.transform_id = point.transform_id;
+        self.clip = point.clip;
+    }
+}
+
 impl<M: Math> Debug for TransformedPoint<M> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TransformedPoint")
@@ -324,7 +392,7 @@ impl<M: Math> TransformedPoint<M> {
         if !math.array_all_finite(&self.transformed_position) {
             return false;
         }
-        if !math.array_all_finite_and_nonzero(&self.transformed_gradient) {
+        if !math.array_all_finite(&self.transformed_gradient) {
             return false;
         }
         if !math.array_all_finite(&self.untransformed_gradient) {
@@ -333,7 +401,7 @@ impl<M: Math> TransformedPoint<M> {
         if !math.array_all_finite(&self.untransformed_position) {
             return false;
         }
-        true
+        self.logp.is_finite() && self.logdet.is_finite()
     }
 }
 

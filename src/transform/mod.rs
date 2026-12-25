@@ -10,7 +10,7 @@ pub use adapt::DiagAdaptExpSettings;
 pub(crate) use adapt::DiagAdaptStrategy;
 pub use adapt::LowRankMassMatrixStrategy;
 pub(crate) use adapt::MassMatrixAdaptStrategy;
-pub(crate) use diagonal::DiagMassMatrix;
+pub(crate) use diagonal::{DiagMassMatrix, DiagMassMatrixCheckpoint};
 pub use external::ExternalTransformation;
 pub(crate) use low_rank::LowRankMassMatrix;
 pub use low_rank::LowRankSettings;

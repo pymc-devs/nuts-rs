@@ -744,7 +744,12 @@ impl<F: CpuLogpFunc> Math for CpuMath<F> {
                 gradient.try_as_col_major().unwrap().as_slice().iter(),
             )
             .for_each(|(std_out, inv_std_out, &grad_var)| {
-                let val = grad_var.abs().clamp(clamp.0, clamp.1).recip();
+                // A stationary coordinate provides no scale estimate.
+                let val = if grad_var == 0.0 {
+                    fill_invalid
+                } else {
+                    grad_var.abs().clamp(clamp.0, clamp.1).recip()
+                };
                 let val = if val.is_finite() { val } else { fill_invalid };
                 *std_out = val.sqrt();
                 *inv_std_out = val.recip().sqrt();
